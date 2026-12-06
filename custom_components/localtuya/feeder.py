@@ -514,12 +514,34 @@ class FeederCapability:
         )
 
     @property
+    def _fault_bitmap(self):
+        fault = self._telemetry.get("13")
+        if (
+            self.closed
+            or self._disconnected
+            or self._activity_generation is not self.device.generation
+            or type(fault) is not int
+            or not 0 <= fault <= 0x7F
+        ):
+            return None
+        return fault
+
+    # FT-11W food_shortages and food_run_out are human warnings only.
+    _FOOD_WARNING_MASK = 0x06
+
+    @property
+    def food_shortage(self):
+        fault = self._fault_bitmap
+        return None if fault is None else bool(fault & self._FOOD_WARNING_MASK)
+
+    @property
     def feed_ready(self):
+        fault = self._fault_bitmap
         return (
             self.ready
             and self._telemetry.get("4") in ("standby", "done")
-            and type(self._telemetry.get("13")) is int
-            and self._telemetry["13"] == 0
+            and fault is not None
+            and (fault & ~self._FOOD_WARNING_MASK) == 0
             and self._telemetry.get("101") == "strong_power"
         )
 
@@ -538,9 +560,10 @@ class FeederCapability:
             return "waiting_for_idle"
         if self._telemetry["4"] not in ("standby", "done"):
             return "not_idle"
-        if type(self._telemetry.get("13")) is not int:
+        fault = self._fault_bitmap
+        if fault is None:
             return "waiting_for_fault"
-        if self._telemetry["13"] != 0:
+        if fault & ~self._FOOD_WARNING_MASK:
             return "fault"
         if "101" not in self._telemetry:
             return "waiting_for_power"

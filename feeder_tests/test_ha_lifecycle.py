@@ -24,6 +24,9 @@ async def test_real_ha_setup_unload_reload_retains_registry_identity(
     hass = HomeAssistant(str(tmp_path))
     hass.config_entries = ConfigEntries(hass, {})
     loader.async_setup(hass)
+    from homeassistant.helpers import frame
+    if hasattr(frame, "async_setup"):
+        frame.async_setup(hass)
     await hass.config_entries.async_initialize()
     dr.async_setup(hass)
     await dr.async_load(hass)
@@ -71,6 +74,7 @@ async def test_real_ha_setup_unload_reload_retains_registry_identity(
                 "feeder_status",
                 "feeder_error",
                 "feeder_readiness",
+                "food_shortage",
             )
         },
     }
@@ -87,6 +91,14 @@ async def test_real_ha_setup_unload_reload_retains_registry_identity(
     proto.connection_made(Transport())
     proto.local_key = proto.dispatcher.local_key = b"fedcba9876543210"
     dev._interface = proto
+    hopper = next(r for r in registered if r.unique_id.endswith("_food_shortage"))
+    assert hass.states.get(hopper.entity_id).state == "unavailable"
+    for fault, expected in [(1, "not_detected"), (2, "detected"), (4, "detected"),
+                            (7, "detected"), (True, "unavailable"),
+                            (-1, "unavailable"), (0, "not_detected")]:
+        proto.data_received(incoming(proto, {"13": fault}))
+        await hass.async_block_till_done()
+        assert hass.states.get(hopper.entity_id).state == expected
     proto.data_received(
         incoming(
             proto,
@@ -145,6 +157,14 @@ async def test_real_ha_setup_unload_reload_retains_registry_identity(
         expected_frames.append({"1": encode(meals)})
         proto.data_received(incoming(proto, expected_frames[-1]))
         assert (await action)["confirmed"]
+    for fault, ready in [(1, False), (7, False), (4, True), (6, True),
+                         (-1, False), (128, False), (True, False), (2, True)]:
+        proto.data_received(incoming(proto, {"13": fault}))
+        await hass.async_block_till_done()
+        assert c.feed_ready is ready
+        assert (c.feed_blocked_reason is None) is ready
+    assert hass.states.get(hopper.entity_id).state == "detected"
+    assert hass.states.get(plan.entity_id).attributes["supports_manual_feed"] is True
     feed = asyncio.create_task(
         hass.services.async_call(
             "localtuya",

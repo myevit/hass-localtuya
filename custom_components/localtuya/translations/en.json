@@ -1,5 +1,6 @@
 {
     "entity": {
+
         "time": {
             "time": {
                 "name": "Meal slot {slot} time"
@@ -33,6 +34,10 @@
             }
         },
         "sensor": {
+            "food_shortage": {
+                "name": "Food shortage",
+                "state": {"detected": "Detected", "not_detected": "Not detected"}
+            },
             "feeder_status": {
                 "name": "Feeder status",
                 "state": {

@@ -158,7 +158,11 @@ async def test_real_ha_native_service_dispatch_two_feeders_and_reload(
     assert all(registry.async_get(g.entity_id) is None for g in ghosts[:4])
     assert all(registry.async_get(g.entity_id) is not None for g in ghosts[4:])
     entries = [r for r in entries if r not in ghosts[4:]]
-    assert len(entries) == 38  # 18 per supported feeder; two unchanged legacy entities
+    assert len(entries) == 40  # 19 per supported feeder; two unchanged legacy entities
+    assert {r.unique_id.rsplit("_food_shortage", 1)[0] for r in entries
+            if r.unique_id.endswith("_food_shortage")} == {
+        f"local_{device.id}" for device in devices if device.feeder
+    }
     assert {
         r.unique_id
         for r in entries
@@ -269,7 +273,7 @@ async def test_real_ha_native_service_dispatch_two_feeders_and_reload(
     assert writes == before_writes
     assert registry.async_get(third.entity_id).hidden_by == er.RegistryEntryHider.USER
     assert (
-        len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 44
+        len(er.async_entries_for_config_entry(registry, entry.entry_id)) == 46
     )  # includes two preserved unselected-device ghosts
     await hass.config_entries.async_unload(entry.entry_id)
     raw_user = eid(devices[1], "number", "3")

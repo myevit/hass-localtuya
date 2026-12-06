@@ -3,11 +3,12 @@
 from copy import deepcopy
 from datetime import time
 
+
 from homeassistant.components.time import TimeEntity
 from homeassistant.components.number import NumberEntity, RestoreNumber, NumberMode
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.components.button import ButtonEntity
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers import entity_registry as er
@@ -423,6 +424,27 @@ class FeederError(FeederEntity, SensorEntity):
         }
 
 
+class FoodShortage(FeederEntity, SensorEntity):
+    """Report both food warnings without interpreting other feeder faults."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ["detected", "not_detected"]
+
+    def __init__(self, device):
+        super().__init__(device, "food_shortage")
+
+    @property
+    def available(self):
+        return self.capability.food_shortage is not None
+
+    @property
+    def native_value(self):
+        shortage = self.capability.food_shortage
+        if shortage is None:
+            return None
+        return "detected" if shortage else "not_detected"
+
+
 def setup_native_platform(domain, hass, entry, add_entities):
     """Register each device once per platform, then discover only observed slots."""
     factories = {
@@ -430,7 +452,7 @@ def setup_native_platform(domain, hass, entry, add_entities):
         "number": ([ManualPortions], MealPortions),
         "switch": ([], MealEnabled),
         "button": ([FeedButton, AddMeal, AcknowledgeRestored], DeleteMeal),
-        "sensor": ([FeederStatus, FeederError, FeederReadiness], None),
+        "sensor": ([FeederStatus, FeederError, FeederReadiness, FoodShortage], None),
     }
     if domain not in factories:
         return
@@ -440,7 +462,8 @@ def setup_native_platform(domain, hass, entry, add_entities):
             continue
         # Retire only exact integration-owned obsolete controls for this selected device.
         registry = er.async_get(hass)
-        for old_domain, key in (("switch", "arm_feed"), ("select", "delete_selection")):
+        for old_domain, key in (("switch", "arm_feed"), ("select", "delete_selection"),
+                                ("binary_sensor", "empty_hopper")):
             entity_id = registry.async_get_entity_id(
                 old_domain, DOMAIN, f"local_{device.id}_{key}"
             )
